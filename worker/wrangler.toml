@@ -1,0 +1,23 @@
+name = "household-link-lookup"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Only this website may call the service from a browser.
+[vars]
+ALLOWED_ORIGINS = "https://vishnuu-ad.github.io"
+ENABLED = "true"
+# Spending guard-rails. Tune freely; they fail closed.
+MAX_CALLS_PER_DAY = "300"          # all visitors together
+MAX_TOKENS_PER_DAY = "2000000"     # all visitors together (input + output)
+MAX_PER_IP_PER_DAY = "60"
+MAX_PER_IP_PER_MINUTE = "6"
+
+# Counters live in KV. Create it once:  npx wrangler kv namespace create LIMITS
+# then paste the printed id below.
+[[kv_namespaces]]
+binding = "LIMITS"
+id = "PASTE_KV_NAMESPACE_ID_HERE"
+
+# NOTE: the Anthropic key is NOT here. It is stored as an encrypted secret:
+#   npx wrangler secret put ANTHROPIC_API_KEY

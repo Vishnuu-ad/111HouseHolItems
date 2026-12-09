@@ -1,0 +1,10 @@
+# Secrets must never be committed
+.env
+.env.*
+.dev.vars
+*.pem
+*.key
+worker/.dev.vars
+worker/.wrangler/
+.wrangler/
+node_modules/

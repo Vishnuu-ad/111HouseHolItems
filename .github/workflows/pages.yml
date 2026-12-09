@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir site
           curl -fsSL "https://github.com/${{ github.repository }}/archive/refs/heads/main.tar.gz" | tar xz --strip-components=1 -C site
-          rm -rf site/.github site/set-password.py site/database.rules.json site/README.md
+          rm -rf site/.github site/worker site/set-password.py site/database.rules.json site/README.md
           ls -la site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

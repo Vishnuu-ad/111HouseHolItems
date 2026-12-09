@@ -640,6 +640,18 @@ let fetchedFor = "";     // url the form fields were last auto-filled for
 const parsePrice = t => { const n = parseFloat(String(t||"").replace(/[^0-9.]/g,"")); return n>0 ? n : 0; };
 
 async function lookup(url){
+  // 1) our own lookup service (Claude Sonnet 5.5 behind a server; the key never reaches this page)
+  const api = window.LOOKUP_API;
+  if(api){
+    try{
+      const r = await fetch(api, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({url})});
+      if(r.ok){
+        const j = await r.json();
+        if(j && (j.name || j.price || j.image)) return {name:cleanName(j.name||""), price:parsePrice(j.price), image:j.image||""};
+      }
+    }catch{}
+  }
+  // 2) fallback: free public preview service
   const sel = "#corePriceDisplay_desktop_feature_div .a-offscreen, #corePrice_feature_div .a-offscreen, .a-price .a-offscreen";
   const q = "https://api.microlink.io/?url=" + encodeURIComponent(url)
     + "&data.price.selector=" + encodeURIComponent(sel) + "&data.price.type=text"

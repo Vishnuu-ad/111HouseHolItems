@@ -72,6 +72,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .ribbon{position:absolute;top:10px;right:10px;font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px}
 .ribbon.y{background:var(--yes);color:#fff}.ribbon.n{background:var(--no);color:#fff}.ribbon.all{background:#f59e0b;color:#fff}
 .body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;flex:1}
+.by{font-size:12px;color:var(--muted);margin:-4px 0 0}
 .name{font-size:14.5px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0}
 .price{font-size:22px;font-weight:800;letter-spacing:-.3px}
 .price.none{font-size:14px;color:var(--muted);font-weight:600}
@@ -101,6 +102,7 @@ dialog::backdrop{background:rgba(15,23,42,.55)}
 .dlg h2{margin:0;font-size:19px}
 .dlg label{font-size:12.5px;font-weight:700;color:var(--muted);display:flex;flex-direction:column;gap:5px}
 .dlg input,.dlg select{border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:15px;background:#fff}
+.dlg label[hidden]{display:none}
 .dlg .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .btn{border:none;border-radius:14px;padding:13px;font-weight:800;font-size:15px;background:var(--accent);color:#fff}
 .btn.sec{background:#eef2ff;color:var(--accent)}
@@ -194,6 +196,7 @@ body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.
       <label>Price (₹) <input id="fPrice" type="number" inputmode="numeric" min="0" placeholder="1800"></label>
       <label>Category <select id="fCat"></select></label>
     </div>
+    <label id="newCatWrap" hidden>New category name <input id="fNewCat" type="text" maxlength="30" placeholder="e.g. Kitchen, Decor, Electronics"></label>
     <label>Photo URL (optional) <input id="fImg" type="url" placeholder="https://m.media-amazon.com/…jpg"></label>
     <button class="btn" type="submit">Add to list</button>
     <button class="btn ghost" type="button" id="addCancel">Cancel</button>
@@ -409,7 +412,7 @@ function makeCard(it){
 }
 
 function updateCard(el, it, cats){
-  const sig = JSON.stringify([it.votes, it.category, it.name, it.price, it.url, me, cats.length]);
+  const sig = JSON.stringify([it.votes, it.category, it.name, it.price, it.url, me, cats.length, it.addedBy]);
   const old = prevSig.get(it.id);
   if(old === sig) return;
   prevSig.set(it.id, sig);
@@ -442,6 +445,7 @@ function updateCard(el, it, cats){
 
   el._body.innerHTML = `
     <p class="name">${esc(cleanName(it.name))}</p>
+    ${it.addedBy ? `<p class="by">➕ Added by ${esc(it.addedBy)}${it.addedAt?" · "+ago(it.addedAt):""}</p>` : ""}
     <div class="price ${it.price?"":"none"}">${it.price ? inr(it.price) : "Price not added"}</div>
     <div class="votes">${pills}</div>
     <div class="yn">
@@ -505,9 +509,17 @@ $("sort").addEventListener("change", e => { filters.sort = e.target.value; rende
 /* ---- add item ---- */
 function fillCatSelect(){
   const cats = categories(allItems());
-  $("fCat").innerHTML = cats.map(c => `<option ${c===(filters.cat!=="All"?filters.cat:"")?"selected":""}>${esc(c)}</option>`).join("");
+  $("fCat").innerHTML = cats.map(c => `<option ${c===(filters.cat!=="All"?filters.cat:"")?"selected":""}>${esc(c)}</option>`).join("")
+    + `<option value="__new__">➕ New category…</option>`;
+  $("newCatWrap").hidden = true;
 }
-$("fab").addEventListener("click", () => { $("addForm").reset(); fillCatSelect(); $("addDlg").showModal(); });
+$("fCat").addEventListener("change", () => {
+  const isNew = $("fCat").value === "__new__";
+  $("newCatWrap").hidden = !isNew;
+  if(isNew) $("fNewCat").focus();
+});
+function openAdd(){ $("addForm").reset(); fillCatSelect(); $("addDlg").showModal(); }
+$("fab").addEventListener("click", () => { if(!me) askWho(openAdd); else openAdd(); });
 $("addCancel").addEventListener("click", () => $("addDlg").close());
 $("fetchBtn").addEventListener("click", async () => {
   const url = $("fUrl").value.trim();
@@ -523,12 +535,21 @@ $("fetchBtn").addEventListener("click", async () => {
   }catch{ toast("Couldn't read that page — fill details by hand"); }
   b.disabled = false; b.textContent = "✨ Try auto-fill photo & name from link";
 });
+$("fUrl").addEventListener("paste", () => setTimeout(() => { if(/^https?:\/\//.test($("fUrl").value.trim()) && !$("fName").value) $("fetchBtn").click(); }, 50));
 $("addForm").addEventListener("submit", e => {
   e.preventDefault();
   const url = $("fUrl").value.trim(), name = cleanName($("fName").value);
   if(!url || !name) return;
   const price = parseFloat($("fPrice").value);
-  const item = {name, url, category:$("fCat").value || "Misc", addedAt:Date.now(), store:hostOf(url).includes("amazon") ? "Amazon.in" : hostOf(url)};
+  let category = $("fCat").value || "Misc";
+  if(category === "__new__"){
+    const n = cleanName($("fNewCat").value);
+    if(!n){ toast("Type the new category name"); $("fNewCat").focus(); return; }
+    const exist = categories(allItems()).find(c => c.toLowerCase() === n.toLowerCase());
+    category = exist || n;
+    if(!exist) store.addCategory(n);
+  }
+  const item = {name, url, category, addedBy:(PEOPLE.find(p => p.id===me)||{}).name || "", addedAt:Date.now(), store:hostOf(url).includes("amazon") ? "Amazon.in" : hostOf(url)};
   if(price>0) item.price = price;
   const img = $("fImg").value.trim(); if(img) item.image = img;
   store.addItem(item);

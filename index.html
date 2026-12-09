@@ -205,7 +205,7 @@ body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.
 
 <!-- add item -->
 <dialog id="addDlg">
-  <form class="dlg" id="addForm" method="dialog">
+  <form class="dlg" id="addForm" method="dialog" autocomplete="off">
     <h2>Add an item</h2>
     <label>Product link
       <input id="fUrl" type="url" inputmode="url" placeholder="Paste the Amazon link here" required>
@@ -214,7 +214,7 @@ body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.
       <img id="prevImg" alt="" referrerpolicy="no-referrer">
       <div class="pt"><b id="prevName"></b><span id="prevPrice"></span><small id="prevMsg"></small></div>
     </div>
-    <label>Category <select id="fCat"></select></label>
+    <label>Category <select id="fCat" required></select></label>
     <label id="newCatWrap" hidden>New category name <input id="fNewCat" type="text" maxlength="30" placeholder="e.g. Kitchen, Decor, Electronics"></label>
     <details id="manual">
       <summary>✏️ Fix name, price or photo by hand</summary>
@@ -577,7 +577,7 @@ $("sort").addEventListener("change", e => { filters.sort = e.target.value; rende
 /* ---- add item ---- */
 function fillCatSelect(){
   const cats = categories(allItems());
-  $("fCat").innerHTML = cats.map(c => `<option ${c===(filters.cat!=="All"?filters.cat:"")?"selected":""}>${esc(c)}</option>`).join("")
+  $("fCat").innerHTML = `<option value="" selected disabled>Choose a category…</option>` + cats.map(c => `<option>${esc(c)}</option>`).join("")
     + `<option value="__new__">➕ New category…</option>`;
   $("newCatWrap").hidden = true;
 }
@@ -620,7 +620,7 @@ function autoFill(){
   $("prev").hidden = false; $("prevName").textContent = "Reading the link…"; $("prevPrice").textContent = ""; $("prevMsg").textContent = "";
   $("prevImg").style.visibility = "hidden";
   pending = lookup(url).then(r => {
-    if($("fUrl").value.trim() !== url) return;           // link changed meanwhile
+    if($("fUrl").value.trim() !== url) return;           // link changed or form was cleared meanwhile
     $("fName").value = r.name; $("fPrice").value = r.price || ""; $("fImg").value = r.image;
     showPrev();
     const miss = [!r.name && "name", !r.price && "price", !r.image && "photo"].filter(Boolean);
@@ -634,10 +634,17 @@ function autoFill(){
   });
   return pending;
 }
-function openAdd(){
-  $("addForm").reset(); pending = null; fetchedFor = ""; $("prev").hidden = true; $("manual").open = false;
-  fillCatSelect(); $("addDlg").showModal();
+function clearAdd(){
+  $("addForm").reset();
+  ["fUrl","fName","fPrice","fImg","fNewCat"].forEach(id => $(id).value = "");
+  pending = null; fetchedFor = "";
+  $("prev").hidden = true; $("prevName").textContent = ""; $("prevPrice").textContent = ""; $("prevMsg").textContent = "";
+  $("prevImg").removeAttribute("src"); $("prevImg").style.visibility = "hidden";
+  $("manual").open = false; $("newCatWrap").hidden = true;
+  fillCatSelect();
 }
+function openAdd(){ clearAdd(); $("addDlg").showModal(); $("fUrl").focus(); }
+$("addDlg").addEventListener("close", clearAdd);
 $("fab").addEventListener("click", () => { if(!me) askWho(openAdd); else openAdd(); });
 $("addCancel").addEventListener("click", () => $("addDlg").close());
 $("fetchBtn").addEventListener("click", () => { fetchedFor = ""; $("fName").value = ""; $("fPrice").value = ""; $("fImg").value = ""; autoFill(); });

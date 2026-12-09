@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Home Shopping List</title>
+<style>
+:root{
+  --bg:#f4f5f9; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+  --yes:#16a34a; --yes-bg:#dcfce7; --no:#dc2626; --no-bg:#fee2e2; --wait:#94a3b8; --wait-bg:#f1f5f9;
+  --accent:#4f46e5; --radius:18px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:110px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+
+/* ---------- header ---------- */
+header{background:linear-gradient(135deg,#0f172a,#312e81);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 16px 16px}
+.wrap{max-width:1200px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:20px;margin:0;letter-spacing:-.2px}
+.live{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;background:rgba(255,255,255,.12);padding:6px 10px;border-radius:999px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#94a3b8}
+.live.on .dot{background:#4ade80;box-shadow:0 0 0 0 rgba(74,222,128,.7);animation:pulse 1.8s infinite}
+.live.off .dot{background:#f87171}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+.who{display:flex;align-items:center;gap:8px;margin-top:12px;overflow-x:auto;padding-bottom:2px}
+.who small{opacity:.75;white-space:nowrap}
+.chip-p{border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:7px 13px;font-weight:600;font-size:14px;white-space:nowrap}
+.chip-p.sel{background:#fff;color:#111;border-color:#fff}
+
+/* ---------- progress ---------- */
+.prog{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.pc{background:rgba(255,255,255,.1);border-radius:14px;padding:9px 10px}
+.pc b{display:block;font-size:13px}
+.pc span{font-size:11.5px;opacity:.8}
+.bar{height:5px;border-radius:9px;background:rgba(255,255,255,.18);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c);border-radius:9px;transition:width .5s}
+.approved{margin-top:12px;font-size:13.5px;background:rgba(74,222,128,.16);border:1px solid rgba(74,222,128,.35);padding:9px 12px;border-radius:12px}
+.feed{margin-top:10px;font-size:12.5px;opacity:.9;display:flex;flex-direction:column;gap:3px}
+.feed div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- controls ---------- */
+.controls{position:sticky;top:0;z-index:20;background:rgba(244,245,249,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 16px}
+.row{display:flex;gap:8px;align-items:center;overflow-x:auto;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.row+.row{margin-top:8px}
+.pill{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-size:13.5px;font-weight:600;white-space:nowrap}
+.pill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pill .n{opacity:.55;font-weight:500;margin-left:3px}
+.pill.amma.on{background:#db2777;border-color:#db2777}
+.search{flex:1;min-width:130px;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-size:14px}
+.sort{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 10px;font-size:13.5px}
+.lbl{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+
+/* ---------- grid ---------- */
+main{max-width:1200px;margin:0 auto;padding:16px}
+.count{color:var(--muted);font-size:13px;margin:0 2px 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.card{background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.08);border:2px solid transparent;display:flex;flex-direction:column;transition:border-color .3s,box-shadow .3s,opacity .3s}
+.card.ay{border-color:var(--yes)}
+.card.an{border-color:var(--no);opacity:.78}
+.card.flash{animation:flash 1.4s}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(79,70,229,.7)}40%{box-shadow:0 0 0 10px rgba(79,70,229,.25)}100%{box-shadow:0 0 0 0 rgba(79,70,229,0)}}
+.imgbox{position:relative;background:#fff;aspect-ratio:1/1;display:block}
+.imgbox img{width:100%;height:100%;object-fit:contain;display:block}
+.imgbox .ph{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:64px;background:var(--wait-bg)}
+.badge{position:absolute;top:10px;left:10px;background:rgba(15,23,42,.82);color:#fff;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px}
+.ribbon{position:absolute;top:10px;right:10px;font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px}
+.ribbon.y{background:var(--yes);color:#fff}.ribbon.n{background:var(--no);color:#fff}.ribbon.all{background:#f59e0b;color:#fff}
+.body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;flex:1}
+.name{font-size:14.5px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.price{font-size:22px;font-weight:800;letter-spacing:-.3px}
+.price.none{font-size:14px;color:var(--muted);font-weight:600}
+.link{display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:var(--accent);font-weight:700;font-size:13.5px;border:1.5px solid #c7d2fe;background:#eef2ff;border-radius:12px;padding:9px}
+.votes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.vp{border-radius:12px;padding:7px 2px;text-align:center;background:var(--wait-bg);color:var(--wait)}
+.vp b{display:block;font-size:11.5px;color:#334155}
+.vp .ic{font-size:20px;line-height:1.25;display:block}
+.vp.y{background:var(--yes-bg);color:var(--yes)}.vp.n{background:var(--no-bg);color:var(--no)}
+.vp.me{outline:2px solid var(--accent);outline-offset:1px}
+.vp small{display:block;font-size:10px;opacity:.8;margin-top:1px;min-height:12px}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.yn button{border:2.5px solid;border-radius:16px;padding:16px 6px;font-size:19px;font-weight:800;background:#fff;transition:transform .08s}
+.yn button:active{transform:scale(.96)}
+.yn .y{border-color:var(--yes);color:var(--yes)}.yn .n{border-color:var(--no);color:var(--no)}
+.yn .y.sel{background:var(--yes);color:#fff}.yn .n.sel{background:var(--no);color:#fff}
+.foot{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+.foot select{border:1px solid var(--line);background:#fff;border-radius:9px;padding:5px 6px;font-size:12.5px;max-width:150px}
+.foot .del{border:none;background:none;color:#b91c1c;font-size:12px;padding:6px}
+.empty{text-align:center;color:var(--muted);padding:60px 20px;font-size:15px}
+
+/* ---------- fab / dialogs ---------- */
+.fab{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:30;border:none;background:var(--accent);color:#fff;font-weight:800;font-size:16px;padding:16px 22px;border-radius:999px;box-shadow:0 8px 24px rgba(79,70,229,.45)}
+dialog{border:none;border-radius:22px;padding:0;width:min(480px,94vw);max-height:90vh;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(15,23,42,.55)}
+.dlg{padding:20px;display:flex;flex-direction:column;gap:12px}
+.dlg h2{margin:0;font-size:19px}
+.dlg label{font-size:12.5px;font-weight:700;color:var(--muted);display:flex;flex-direction:column;gap:5px}
+.dlg input,.dlg select{border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:15px;background:#fff}
+.dlg .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{border:none;border-radius:14px;padding:13px;font-weight:800;font-size:15px;background:var(--accent);color:#fff}
+.btn.sec{background:#eef2ff;color:var(--accent)}
+.btn.ghost{background:none;color:var(--muted)}
+.idgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.idgrid button{border:2px solid var(--line);background:#fff;border-radius:18px;padding:18px 8px;font-size:18px;font-weight:800}
+.idgrid button span{display:block;font-size:34px}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%) translateY(20px);background:#0f172a;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.banner{background:#fef3c7;color:#92400e;border-bottom:1px solid #fcd34d;padding:10px 16px;font-size:13px;text-align:center;font-weight:600}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.prog{gap:6px}.pc{padding:8px 7px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>🏠 Home Shopping List</h1>
+      <div class="live" id="live"><span class="dot"></span><span id="liveTxt">Connecting…</span></div>
+    </div>
+    <div class="who" id="who"></div>
+    <div class="prog" id="prog"></div>
+    <div class="approved" id="approved"></div>
+    <div class="feed" id="feed"></div>
+  </div>
+</header>
+<div class="banner" id="banner" hidden></div>
+
+<div class="controls">
+  <div class="wrap">
+    <div class="row" id="catRow"></div>
+    <div class="row" id="ammaRow"></div>
+    <div class="row">
+      <input class="search" id="search" type="search" placeholder="🔍 Search items…">
+      <select class="sort" id="sort">
+        <option value="new">Newest</option>
+        <option value="plow">Price: low → high</option>
+        <option value="phigh">Price: high → low</option>
+        <option value="recent">Latest activity</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<main>
+  <p class="count" id="count"></p>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>Nothing matches these filters 🎉</div>
+</main>
+
+<button class="fab" id="fab">＋ Add item</button>
+
+<!-- identity picker -->
+<dialog id="idDlg">
+  <div class="dlg">
+    <h2>Who is this?</h2>
+    <div class="idgrid" id="idGrid"></div>
+  </div>
+</dialog>
+
+<!-- add item -->
+<dialog id="addDlg">
+  <form class="dlg" id="addForm" method="dialog">
+    <h2>Add an item</h2>
+    <label>Product link
+      <input id="fUrl" type="url" inputmode="url" placeholder="https://www.amazon.in/…" required>
+    </label>
+    <button class="btn sec" type="button" id="fetchBtn">✨ Try auto-fill photo & name from link</button>
+    <label>Name <input id="fName" type="text" placeholder="e.g. Wakefit comforter" required></label>
+    <div class="two">
+      <label>Price (₹) <input id="fPrice" type="number" inputmode="numeric" min="0" placeholder="1800"></label>
+      <label>Category <select id="fCat"></select></label>
+    </div>
+    <label>Photo URL (optional) <input id="fImg" type="url" placeholder="https://m.media-amazon.com/…jpg"></label>
+    <button class="btn" type="submit">Add to list</button>
+    <button class="btn ghost" type="button" id="addCancel">Cancel</button>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+(() => {
+"use strict";
+
+/* ====================== constants ====================== */
+const PEOPLE = [
+  {id:"admin", name:"Admin", emoji:"🧑‍💻", color:"#818cf8"},
+  {id:"bro",   name:"Bro",   emoji:"😎",  color:"#2dd4bf"},
+  {id:"amma",  name:"Amma",  emoji:"👩",  color:"#f472b6"},
+  {id:"appa",  name:"Appa",  emoji:"👨",  color:"#fbbf24"}
+];
+const DEFAULT_CATS = ["Furniture","Bedding","Lights","Misc"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr = n => "₹" + Number(n).toLocaleString("en-IN");
+const cleanName = s => String(s||"").replace(/\s+/g," ").trim();
+function ago(t){
+  if(!t) return "";
+  const s = Math.max(0, (Date.now()-t)/1000);
+  if(s<45) return "just now";
+  if(s<3600) return Math.round(s/60)+"m ago";
+  if(s<86400) return Math.round(s/3600)+"h ago";
+  return Math.round(s/86400)+"d ago";
+}
+
+/* ====================== storage backends ====================== */
+const EMPTY = () => ({items:{}, votes:{}, meta:{}, cats:{}});
+
+function localStore(){
+  const KEY = "hh_state_v1";
+  const load = () => { try { return Object.assign(EMPTY(), JSON.parse(localStorage.getItem(KEY)||"{}")); } catch { return EMPTY(); } };
+  let s = load(); const subs = [];
+  const emit = () => subs.forEach(f => f(JSON.parse(JSON.stringify(s))));
+  const save = () => { localStorage.setItem(KEY, JSON.stringify(s)); emit(); };
+  window.addEventListener("storage", e => { if(e.key===KEY){ s = load(); emit(); } });
+  return {
+    mode:"local",
+    subscribe(f){ subs.push(f); f(JSON.parse(JSON.stringify(s))); },
+    onConnection(cb){ cb(true); },
+    setVote(id,p,v){ (s.votes[id] ||= {})[p] = {v, t:Date.now()}; save(); },
+    clearVote(id,p){ if(s.votes[id]){ delete s.votes[id][p]; } save(); },
+    addItem(item){ const id = "i"+Date.now().toString(36); s.items[id] = item; save(); return id; },
+    deleteItem(id){ delete s.items[id]; delete s.votes[id]; delete s.meta[id]; save(); },
+    setCategory(id,c){ (s.meta[id] ||= {}).category = c; save(); },
+    addCategory(c){ s.cats["c"+Date.now().toString(36)] = c; save(); }
+  };
+}
+
+function firebaseStore(cfg){
+  firebase.initializeApp(cfg);
+  const db = firebase.database();
+  const st = EMPTY(); const subs = [];
+  const emit = () => subs.forEach(f => f(JSON.parse(JSON.stringify(st))));
+  const map = {items:"items", votes:"votes", meta:"meta", cats:"categories"};
+  Object.entries(map).forEach(([k,path]) => db.ref(path).on("value", snap => { st[k] = snap.val() || {}; emit(); }));
+  return {
+    mode:"firebase",
+    subscribe(f){ subs.push(f); },
+    onConnection(cb){ db.ref(".info/connected").on("value", s => cb(!!s.val())); },
+    setVote(id,p,v){ db.ref(`votes/${id}/${p}`).set({v, t:firebase.database.ServerValue.TIMESTAMP}); },
+    clearVote(id,p){ db.ref(`votes/${id}/${p}`).remove(); },
+    addItem(item){ const r = db.ref("items").push(); r.set(item); return r.key; },
+    deleteItem(id){ db.ref().update({[`items/${id}`]:null, [`votes/${id}`]:null, [`meta/${id}`]:null}); },
+    setCategory(id,c){ db.ref(`meta/${id}/category`).set(c); },
+    addCategory(c){ db.ref("categories").push(c); }
+  };
+}
+
+const cfg = window.FIREBASE_CONFIG || {};
+const useFirebase = !!(cfg.databaseURL && /^https:\/\//.test(cfg.databaseURL) && window.firebase);
+const store = useFirebase ? firebaseStore(cfg) : localStore();
+
+/* ====================== state ====================== */
+let staticItems = {};
+let state = EMPTY();
+let me = null;
+let filters = {cat:"All", amma:"all", q:"", sort:"new"};
+let firstData = true;
+const prevSig = new Map();
+
+try { me = localStorage.getItem("hh_me"); } catch {}
+const qWho = new URLSearchParams(location.search).get("who");
+if(qWho && PEOPLE.some(p => p.id===qWho.toLowerCase())){ me = qWho.toLowerCase(); try{ localStorage.setItem("hh_me", me); }catch{} }
+if(me && !PEOPLE.some(p => p.id===me)) me = null;
+
+/* ====================== derived data ====================== */
+function allItems(){
+  const out = [];
+  let order = 0;
+  for(const it of Object.values(staticItems)) out.push({...it, _static:true, _order:order++});
+  for(const [id,it] of Object.entries(state.items)) out.push({...it, id, _static:false, _order: it.addedAt || (1e12 + order++)});
+  for(const it of out){
+    const ov = state.meta[it.id]?.category;
+    it.category = ov || it.category || "Misc";
+    it.votes = state.votes[it.id] || {};
+    it.lastT = Math.max(0, ...Object.values(it.votes).map(v => v.t||0));
+  }
+  return out;
+}
+function categories(items){
+  const set = [...DEFAULT_CATS];
+  Object.values(state.cats).forEach(c => { if(c && !set.includes(c)) set.push(c); });
+  items.forEach(i => { if(!set.includes(i.category)) set.push(i.category); });
+  return set;
+}
+const vOf = (it,p) => it.votes[p]?.v || null;
+
+/* ====================== rendering ====================== */
+const cards = new Map();
+
+function render(){
+  const items = allItems();
+  const cats = categories(items);
+
+  // --- progress header ---
+  const total = items.length;
+  $("prog").innerHTML = PEOPLE.map(p => {
+    const answered = items.filter(i => vOf(i,p.id)).length;
+    const yes = items.filter(i => vOf(i,p.id)==="yes").length;
+    const pct = total ? Math.round(answered/total*100) : 0;
+    return `<div class="pc"><b>${p.emoji} ${p.name}${me===p.id?" (you)":""}</b><span>${answered}/${total} answered · ${yes} ✓</span><div class="bar" style="--c:${p.color}"><i style="width:${pct}%"></i></div></div>`;
+  }).join("");
+
+  const ammaYes = items.filter(i => vOf(i,"amma")==="yes");
+  const sum = ammaYes.reduce((a,i) => a + (Number(i.price)||0), 0);
+  const waiting = items.filter(i => !vOf(i,"amma")).length;
+  $("approved").innerHTML = `👩 <b>Amma approved ${ammaYes.length} item${ammaYes.length===1?"":"s"}</b>${sum?` · ${inr(sum)} total`:""} · ⏳ ${waiting} still waiting on her`;
+
+  const events = [];
+  items.forEach(i => Object.entries(i.votes).forEach(([p,v]) => v.t && events.push({p, v:v.v, t:v.t, name:i.name})));
+  events.sort((a,b) => b.t-a.t);
+  $("feed").innerHTML = events.slice(0,3).map(e => {
+    const P = PEOPLE.find(x => x.id===e.p); if(!P) return "";
+    return `<div>${P.emoji} <b>${P.name}</b> said <b>${e.v==="yes"?"✅ Yes":"❌ No"}</b> to “${esc(cleanName(e.name).slice(0,38))}…” · ${ago(e.t)}</div>`;
+  }).join("") || `<div style="opacity:.7">No answers yet — pick who you are above and start tapping Yes / No 👇</div>`;
+
+  // --- who chips ---
+  $("who").innerHTML = `<small>I am:</small>` + PEOPLE.map(p => `<button class="chip-p ${me===p.id?"sel":""}" data-who="${p.id}">${p.emoji} ${p.name}</button>`).join("");
+
+  // --- category pills ---
+  const cnt = c => c==="All" ? items.length : items.filter(i => i.category===c).length;
+  $("catRow").innerHTML = ["All",...cats].map(c => `<button class="pill ${filters.cat===c?"on":""}" data-cat="${esc(c)}">${esc(c)}<span class="n">${cnt(c)}</span></button>`).join("")
+    + `<button class="pill" data-newcat="1">＋ Category</button>`;
+
+  // --- amma filter ---
+  const af = [["all","All items"],["pending","⏳ Amma hasn't answered"],["yes","👩 Amma ✅ Yes"],["no","👩 Amma ❌ No"]];
+  $("ammaRow").innerHTML = `<span class="lbl">Amma:</span>` + af.map(([k,l]) => `<button class="pill amma ${filters.amma===k?"on":""}" data-amma="${k}">${l}</button>`).join("");
+
+  // --- filter + sort ---
+  const q = filters.q.trim().toLowerCase();
+  let list = items.filter(i => {
+    if(filters.cat!=="All" && i.category!==filters.cat) return false;
+    const a = vOf(i,"amma");
+    if(filters.amma==="pending" && a) return false;
+    if(filters.amma==="yes" && a!=="yes") return false;
+    if(filters.amma==="no" && a!=="no") return false;
+    if(q && !(i.name+" "+i.category).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const S = {
+    new:(a,b)=>b._order-a._order,
+    plow:(a,b)=>(a.price??1e12)-(b.price??1e12),
+    phigh:(a,b)=>(b.price??-1)-(a.price??-1),
+    recent:(a,b)=>b.lastT-a.lastT
+  }[filters.sort];
+  list.sort(S);
+
+  $("count").textContent = `Showing ${list.length} of ${total} item${total===1?"":"s"}`;
+  $("empty").hidden = list.length>0;
+
+  // --- keyed card update ---
+  const grid = $("grid");
+  const keep = new Set(list.map(i => i.id));
+  for(const [id,el] of cards){ if(!keep.has(id)){ el.remove(); cards.delete(id); prevSig.delete(id); } }
+  list.forEach((it,idx) => {
+    let el = cards.get(it.id);
+    if(!el){ el = makeCard(it); cards.set(it.id, el); }
+    updateCard(el, it, cats);
+    if(grid.children[idx] !== el) grid.insertBefore(el, grid.children[idx] || null);
+  });
+}
+
+function makeCard(it){
+  const el = document.createElement("article");
+  el.className = "card"; el.dataset.id = it.id;
+  const a = document.createElement("a");
+  a.className = "imgbox"; a.target = "_blank"; a.rel = "noopener";
+  const img = document.createElement("img");
+  img.loading = "lazy"; img.referrerPolicy = "no-referrer"; img.alt = "";
+  const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = "🛍️";
+  img.onerror = () => { img.style.display = "none"; ph.style.display = "flex"; };
+  if(it.image) img.src = it.image; else { img.style.display="none"; ph.style.display="flex"; }
+  const badge = document.createElement("span"); badge.className = "badge";
+  const ribbon = document.createElement("span"); ribbon.className = "ribbon";
+  a.append(img, ph, badge, ribbon);
+  const body = document.createElement("div"); body.className = "body";
+  el.append(a, body);
+  el._a = a; el._badge = badge; el._ribbon = ribbon; el._body = body;
+  return el;
+}
+
+function updateCard(el, it, cats){
+  const sig = JSON.stringify([it.votes, it.category, it.name, it.price, it.url, me, cats.length]);
+  const old = prevSig.get(it.id);
+  if(old === sig) return;
+  prevSig.set(it.id, sig);
+  if(old !== undefined && !firstData){
+    // flash only if someone else changed votes
+    const oldVotes = JSON.parse(old)[0];
+    const changed = PEOPLE.some(p => p.id!==me && JSON.stringify(oldVotes?.[p.id]||null) !== JSON.stringify(it.votes[p.id]||null));
+    if(changed){ el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); setTimeout(()=>el.classList.remove("flash"),1500); }
+  }
+  const a = vOf(it,"amma");
+  el.classList.toggle("ay", a==="yes");
+  el.classList.toggle("an", a==="no");
+  el._a.href = it.url;
+  el._badge.textContent = it.category;
+  const all = PEOPLE.every(p => vOf(it,p.id)==="yes");
+  el._ribbon.className = "ribbon";
+  if(all){ el._ribbon.classList.add("all"); el._ribbon.textContent = "🎉 Everyone yes"; }
+  else if(a==="yes"){ el._ribbon.classList.add("y"); el._ribbon.textContent = "Amma ✅"; }
+  else if(a==="no"){ el._ribbon.classList.add("n"); el._ribbon.textContent = "Amma ❌"; }
+  else el._ribbon.textContent = "";
+  el._ribbon.style.display = el._ribbon.textContent ? "" : "none";
+
+  const mine = me ? vOf(it,me) : null;
+  const pills = PEOPLE.map(p => {
+    const v = vOf(it,p.id);
+    const cls = v==="yes" ? "y" : v==="no" ? "n" : "";
+    const ic = v==="yes" ? "✅" : v==="no" ? "❌" : "⏳";
+    return `<div class="vp ${cls} ${me===p.id?"me":""}"><b>${p.name}</b><span class="ic">${ic}</span><small>${v?ago(it.votes[p.id].t):"waiting"}</small></div>`;
+  }).join("");
+
+  el._body.innerHTML = `
+    <p class="name">${esc(cleanName(it.name))}</p>
+    <div class="price ${it.price?"":"none"}">${it.price ? inr(it.price) : "Price not added"}</div>
+    <div class="votes">${pills}</div>
+    <div class="yn">
+      <button class="y ${mine==="yes"?"sel":""}" data-vote="yes" data-id="${esc(it.id)}">👍 Yes</button>
+      <button class="n ${mine==="no"?"sel":""}" data-vote="no" data-id="${esc(it.id)}">👎 No</button>
+    </div>
+    <a class="link" href="${esc(it.url)}" target="_blank" rel="noopener">🔗 Open on ${esc(it.store || hostOf(it.url))} ↗</a>
+    <div class="foot">
+      <select data-cat-set="${esc(it.id)}" aria-label="Category">${cats.map(c => `<option ${c===it.category?"selected":""}>${esc(c)}</option>`).join("")}</select>
+      ${it._static ? "<span></span>" : `<button class="del" data-del="${esc(it.id)}">🗑 Remove</button>`}
+    </div>`;
+}
+function hostOf(u){ try{ return new URL(u).hostname.replace(/^www\./,""); }catch{ return "store"; } }
+
+/* ====================== actions ====================== */
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove("show"), 2200);
+}
+function setMe(id){
+  me = id; try{ localStorage.setItem("hh_me", id); }catch{}
+  prevSig.clear(); render();
+}
+function askWho(then){
+  $("idGrid").innerHTML = PEOPLE.map(p => `<button data-pick="${p.id}"><span>${p.emoji}</span>${p.name}</button>`).join("");
+  $("idDlg")._then = then || null;
+  $("idDlg").showModal();
+}
+function vote(id, v){
+  if(!me){ askWho(() => vote(id, v)); return; }
+  if(vOf(allItems().find(i => i.id===id) || {votes:{}}, me) === v){ store.clearVote(id, me); toast("Answer cleared"); }
+  else { store.setVote(id, me, v); toast(v==="yes" ? "✅ Marked Yes" : "❌ Marked No"); }
+  if(navigator.vibrate) navigator.vibrate(15);
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-vote],[data-who],[data-cat],[data-amma],[data-newcat],[data-pick],[data-del]");
+  if(!t) return;
+  if(t.dataset.vote) vote(t.dataset.id, t.dataset.vote);
+  else if(t.dataset.who) setMe(t.dataset.who);
+  else if(t.dataset.cat){ filters.cat = t.dataset.cat; render(); }
+  else if(t.dataset.amma){ filters.amma = t.dataset.amma; render(); }
+  else if(t.dataset.newcat){
+    const n = (prompt("New category name (e.g. Kitchen, Decor):")||"").trim();
+    if(n){ if(!categories(allItems()).some(c => c.toLowerCase()===n.toLowerCase())) store.addCategory(n); toast("Category “"+n+"” added"); }
+  }
+  else if(t.dataset.pick){
+    const d = $("idDlg"); const then = d._then; d.close(); setMe(t.dataset.pick); if(then) then();
+  }
+  else if(t.dataset.del){
+    if(confirm("Remove this item (and everyone's answers) for all of you?")) store.deleteItem(t.dataset.del);
+  }
+});
+document.addEventListener("change", e => {
+  const s = e.target.closest("[data-cat-set]");
+  if(s) store.setCategory(s.dataset.catSet, s.value);
+});
+$("search").addEventListener("input", e => { filters.q = e.target.value; render(); });
+$("sort").addEventListener("change", e => { filters.sort = e.target.value; render(); });
+
+/* ---- add item ---- */
+function fillCatSelect(){
+  const cats = categories(allItems());
+  $("fCat").innerHTML = cats.map(c => `<option ${c===(filters.cat!=="All"?filters.cat:"")?"selected":""}>${esc(c)}</option>`).join("");
+}
+$("fab").addEventListener("click", () => { $("addForm").reset(); fillCatSelect(); $("addDlg").showModal(); });
+$("addCancel").addEventListener("click", () => $("addDlg").close());
+$("fetchBtn").addEventListener("click", async () => {
+  const url = $("fUrl").value.trim();
+  if(!/^https?:\/\//.test(url)){ toast("Paste the product link first"); return; }
+  const b = $("fetchBtn"); b.disabled = true; b.textContent = "Fetching…";
+  try{
+    const r = await fetch("https://api.microlink.io/?url=" + encodeURIComponent(url));
+    const j = await r.json();
+    if(j.status!=="success") throw 0;
+    if(j.data.title && !$("fName").value) $("fName").value = cleanName(j.data.title).replace(/\s*:\s*Amazon\.in.*$/i,"");
+    if(j.data.image?.url && !$("fImg").value) $("fImg").value = j.data.image.url;
+    toast("Filled what we could — please add the price");
+  }catch{ toast("Couldn't read that page — fill details by hand"); }
+  b.disabled = false; b.textContent = "✨ Try auto-fill photo & name from link";
+});
+$("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const url = $("fUrl").value.trim(), name = cleanName($("fName").value);
+  if(!url || !name) return;
+  const price = parseFloat($("fPrice").value);
+  const item = {name, url, category:$("fCat").value || "Misc", addedAt:Date.now(), store:hostOf(url).includes("amazon") ? "Amazon.in" : hostOf(url)};
+  if(price>0) item.price = price;
+  const img = $("fImg").value.trim(); if(img) item.image = img;
+  store.addItem(item);
+  $("addDlg").close(); toast("Added ✅");
+});
+
+/* ====================== boot ====================== */
+function setConn(on){
+  const l = $("live");
+  l.className = "live " + (on ? "on" : "off");
+  $("liveTxt").textContent = on ? (store.mode==="firebase" ? "Live" : "Local only") : "Offline";
+}
+store.onConnection(setConn);
+if(store.mode==="local"){
+  $("banner").hidden = false;
+  $("banner").textContent = "⚠️ Shared database isn't connected yet — answers are saved on this device only. (Add the Firebase URL in firebase-config.js to sync everyone live.)";
+}
+store.subscribe(s => { state = {items:s.items||{}, votes:s.votes||{}, meta:s.meta||{}, cats:s.cats||{}}; render(); firstData = false; });
+fetch("items.json?v=" + Date.now()).then(r => r.json()).then(arr => {
+  staticItems = {}; arr.forEach(i => staticItems[i.id] = i); render();
+}).catch(() => {});
+render();
+if(!me) setTimeout(() => askWho(), 350);
+setInterval(render, 30000);   // refresh "x min ago"
+})();
+</script>
+</body>
+</html>

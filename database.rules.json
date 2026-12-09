@@ -1,0 +1,24 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "items": {
+      ".read": true,
+      "$id": {
+        ".write": true,
+        ".validate": "newData.hasChildren(['name', 'url'])"
+      }
+    },
+    "votes": {
+      ".read": true,
+      "$item": {
+        "$person": {
+          ".write": "$person === 'admin' || $person === 'bro' || $person === 'amma' || $person === 'appa'",
+          ".validate": "newData.hasChildren(['v', 't']) && (newData.child('v').val() === 'yes' || newData.child('v').val() === 'no')"
+        }
+      }
+    },
+    "meta": { ".read": true, ".write": true },
+    "categories": { ".read": true, ".write": true }
+  }
+}

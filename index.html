@@ -75,6 +75,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .by{font-size:12px;color:var(--muted);margin:-4px 0 0}
 .name{font-size:14.5px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0}
 .price{font-size:22px;font-weight:800;letter-spacing:-.3px}
+.pedit{border:none;background:none;font-size:14px;padding:2px 6px;opacity:.6}
 .price.none{font-size:14px;color:var(--muted);font-weight:600}
 .link{display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:var(--accent);font-weight:700;font-size:13.5px;border:1.5px solid #c7d2fe;background:#eef2ff;border-radius:12px;padding:9px}
 .votes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -115,6 +116,12 @@ dialog::backdrop{background:rgba(15,23,42,.55)}
 .dlg label{font-size:12.5px;font-weight:700;color:var(--muted);display:flex;flex-direction:column;gap:5px}
 .dlg input,.dlg select{border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:15px;background:#fff}
 .dlg label[hidden]{display:none}
+.prev{display:flex;gap:12px;align-items:center;background:#f8fafc;border:1.5px solid var(--line);border-radius:14px;padding:10px}
+.prev img{width:76px;height:76px;object-fit:contain;background:#fff;border-radius:10px;flex:none}
+.prev .pt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.prev b{font-size:13.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.prev span{font-weight:800;font-size:17px}.prev small{color:var(--muted);font-size:12px}
+details summary{font-size:13px;font-weight:700;color:var(--accent);cursor:pointer}
 .dlg .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .btn{border:none;border-radius:14px;padding:13px;font-weight:800;font-size:15px;background:var(--accent);color:#fff}
 .btn.sec{background:#eef2ff;color:var(--accent)}
@@ -201,17 +208,24 @@ body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.
   <form class="dlg" id="addForm" method="dialog">
     <h2>Add an item</h2>
     <label>Product link
-      <input id="fUrl" type="url" inputmode="url" placeholder="https://www.amazon.in/…" required>
+      <input id="fUrl" type="url" inputmode="url" placeholder="Paste the Amazon link here" required>
     </label>
-    <button class="btn sec" type="button" id="fetchBtn">✨ Try auto-fill photo & name from link</button>
-    <label>Name <input id="fName" type="text" placeholder="e.g. Wakefit comforter" required></label>
-    <div class="two">
-      <label>Price (₹) <input id="fPrice" type="number" inputmode="numeric" min="0" placeholder="1800"></label>
-      <label>Category <select id="fCat"></select></label>
+    <div class="prev" id="prev" hidden>
+      <img id="prevImg" alt="" referrerpolicy="no-referrer">
+      <div class="pt"><b id="prevName"></b><span id="prevPrice"></span><small id="prevMsg"></small></div>
     </div>
+    <label>Category <select id="fCat"></select></label>
     <label id="newCatWrap" hidden>New category name <input id="fNewCat" type="text" maxlength="30" placeholder="e.g. Kitchen, Decor, Electronics"></label>
-    <label>Photo URL (optional) <input id="fImg" type="url" placeholder="https://m.media-amazon.com/…jpg"></label>
-    <button class="btn" type="submit">Add to list</button>
+    <details id="manual">
+      <summary>✏️ Fix name, price or photo by hand</summary>
+      <div class="dlg" style="padding:10px 0 0">
+        <label>Name <input id="fName" type="text"></label>
+        <label>Price (₹) <input id="fPrice" type="number" inputmode="numeric" min="0"></label>
+        <label>Photo URL <input id="fImg" type="url"></label>
+        <button class="btn sec" type="button" id="fetchBtn">↻ Fetch details again</button>
+      </div>
+    </details>
+    <button class="btn" id="addBtn" type="submit">Add to list</button>
     <button class="btn ghost" type="button" id="addCancel">Cancel</button>
   </form>
 </dialog>
@@ -266,6 +280,7 @@ function localStore(){
     addItem(item){ const id = "i"+Date.now().toString(36); s.items[id] = item; save(); return id; },
     deleteItem(id){ delete s.items[id]; delete s.votes[id]; delete s.meta[id]; save(); },
     setCategory(id,c){ (s.meta[id] ||= {}).category = c; save(); },
+    setPrice(id,n){ (s.meta[id] ||= {}).price = n; save(); },
     setStatus(id,status,by){ const m = (s.meta[id] ||= {}); if(status==="active"){ delete m.status; delete m.statusBy; delete m.statusAt; } else { m.status = status; m.statusBy = by; m.statusAt = Date.now(); } save(); },
     addCategory(c){ s.cats["c"+Date.now().toString(36)] = c; save(); }
   };
@@ -287,6 +302,7 @@ function firebaseStore(cfg){
     addItem(item){ const r = db.ref("items").push(); r.set(item); return r.key; },
     deleteItem(id){ db.ref().update({[`items/${id}`]:null, [`votes/${id}`]:null, [`meta/${id}`]:null}); },
     setCategory(id,c){ db.ref(`meta/${id}/category`).set(c); },
+    setPrice(id,n){ db.ref(`meta/${id}/price`).set(n); },
     setStatus(id,status,by){ db.ref(`meta/${id}`).update(status==="active" ? {status:null, statusBy:null, statusAt:null} : {status, statusBy:by, statusAt:firebase.database.ServerValue.TIMESTAMP}); },
     addCategory(c){ db.ref("categories").push(c); }
   };
@@ -320,6 +336,7 @@ function allItems(){
     const ov = state.meta[it.id]?.category;
     it.category = ov || it.category || "Misc";
     const m = state.meta[it.id] || {};
+    if(m.price > 0) it.price = m.price;
     it.status = m.status === "finalised" || m.status === "removed" ? m.status : "active";
     it.statusBy = m.statusBy || ""; it.statusAt = m.statusAt || 0;
     it.votes = state.votes[it.id] || {};
@@ -478,7 +495,7 @@ function updateCard(el, it, cats){
   el._body.innerHTML = `
     <p class="name">${esc(cleanName(it.name))}</p>
     ${it.addedBy ? `<p class="by">➕ Added by ${esc(it.addedBy)}${it.addedAt?" · "+ago(it.addedAt):""}</p>` : ""}
-    <div class="price ${it.price?"":"none"}">${it.price ? inr(it.price) : "Price not added"}</div>
+    <div class="price ${it.price?"":"none"}">${it.price ? inr(it.price) : "Price not added"} <button class="pedit" data-price="${esc(it.id)}" title="Change price">✏️</button></div>
     <div class="votes">${pills}</div>
     ${st==="active" ? `<div class="yn">
       <button class="y ${mine==="yes"?"sel":""}" data-vote="yes" data-id="${esc(it.id)}">👍 Yes</button>
@@ -526,9 +543,14 @@ function vote(id, v){
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-status],[data-view],[data-vote],[data-who],[data-cat],[data-amma],[data-newcat],[data-pick],[data-del]");
+  const t = e.target.closest("[data-price],[data-status],[data-view],[data-vote],[data-who],[data-cat],[data-amma],[data-newcat],[data-pick],[data-del]");
   if(!t) return;
-  if(t.dataset.status) setStatus(t.dataset.id, t.dataset.status);
+  if(t.dataset.price){
+    const id = t.dataset.price, cur = allItems().find(i => i.id===id)?.price || "";
+    const v = parsePrice(prompt("Price in ₹ (it changes on Amazon sometimes):", cur));
+    if(v > 0){ store.setPrice(id, v); toast("Price updated"); }
+  }
+  else if(t.dataset.status) setStatus(t.dataset.id, t.dataset.status);
   else if(t.dataset.view){ filters.view = t.dataset.view; filters.cat = "All"; render(); }
   else if(t.dataset.vote) vote(t.dataset.id, t.dataset.vote);
   else if(t.dataset.who) setMe(t.dataset.who);
@@ -564,29 +586,76 @@ $("fCat").addEventListener("change", () => {
   $("newCatWrap").hidden = !isNew;
   if(isNew) $("fNewCat").focus();
 });
-function openAdd(){ $("addForm").reset(); fillCatSelect(); $("addDlg").showModal(); }
+
+let pending = null;      // promise of the running auto-fetch
+let fetchedFor = "";     // url the form fields were last auto-filled for
+const parsePrice = t => { const n = parseFloat(String(t||"").replace(/[^0-9.]/g,"")); return n>0 ? n : 0; };
+
+async function lookup(url){
+  const sel = "#corePriceDisplay_desktop_feature_div .a-offscreen, #corePrice_feature_div .a-offscreen, .a-price .a-offscreen";
+  const q = "https://api.microlink.io/?url=" + encodeURIComponent(url)
+    + "&data.price.selector=" + encodeURIComponent(sel) + "&data.price.type=text"
+    + "&data.name.selector=" + encodeURIComponent("#productTitle") + "&data.name.type=text";
+  const j = await (await fetch(q)).json();
+  if(j.status !== "success") throw new Error("fail");
+  const d = j.data || {};
+  return {
+    name: cleanName(d.name || d.title || "").replace(/\s*:\s*Amazon\.in.*$/i, ""),
+    price: parsePrice(d.price),
+    image: d.image?.url || ""
+  };
+}
+function showPrev(){
+  const name = $("fName").value, price = parseFloat($("fPrice").value), img = $("fImg").value;
+  $("prev").hidden = false;
+  $("prevName").textContent = name || "…";
+  $("prevPrice").textContent = price>0 ? inr(price) : "";
+  $("prevImg").style.visibility = img ? "visible" : "hidden"; if(img) $("prevImg").src = img;
+}
+function autoFill(){
+  const url = $("fUrl").value.trim();
+  if(!/^https?:\/\//.test(url)) return null;
+  if(url === fetchedFor && pending) return pending;
+  fetchedFor = url;
+  $("prev").hidden = false; $("prevName").textContent = "Reading the link…"; $("prevPrice").textContent = ""; $("prevMsg").textContent = "";
+  $("prevImg").style.visibility = "hidden";
+  pending = lookup(url).then(r => {
+    if($("fUrl").value.trim() !== url) return;           // link changed meanwhile
+    $("fName").value = r.name; $("fPrice").value = r.price || ""; $("fImg").value = r.image;
+    showPrev();
+    const miss = [!r.name && "name", !r.price && "price", !r.image && "photo"].filter(Boolean);
+    $("prevMsg").textContent = miss.length ? "Couldn't get the " + miss.join(", ") + " — you can type it below." : "Details picked up from the link ✓";
+    if(miss.length) $("manual").open = true;
+  }).catch(() => {
+    if($("fUrl").value.trim() !== url) return;
+    $("prevName").textContent = "Couldn't read details from this link";
+    $("prevMsg").textContent = "Still fine to add it — fill name/price below (or try again).";
+    $("manual").open = true; fetchedFor = "";
+  });
+  return pending;
+}
+function openAdd(){
+  $("addForm").reset(); pending = null; fetchedFor = ""; $("prev").hidden = true; $("manual").open = false;
+  fillCatSelect(); $("addDlg").showModal();
+}
 $("fab").addEventListener("click", () => { if(!me) askWho(openAdd); else openAdd(); });
 $("addCancel").addEventListener("click", () => $("addDlg").close());
-$("fetchBtn").addEventListener("click", async () => {
-  const url = $("fUrl").value.trim();
-  if(!/^https?:\/\//.test(url)){ toast("Paste the product link first"); return; }
-  const b = $("fetchBtn"); b.disabled = true; b.textContent = "Fetching…";
-  try{
-    const r = await fetch("https://api.microlink.io/?url=" + encodeURIComponent(url));
-    const j = await r.json();
-    if(j.status!=="success") throw 0;
-    if(j.data.title && !$("fName").value) $("fName").value = cleanName(j.data.title).replace(/\s*:\s*Amazon\.in.*$/i,"");
-    if(j.data.image?.url && !$("fImg").value) $("fImg").value = j.data.image.url;
-    toast("Filled what we could — please add the price");
-  }catch{ toast("Couldn't read that page — fill details by hand"); }
-  b.disabled = false; b.textContent = "✨ Try auto-fill photo & name from link";
-});
-$("fUrl").addEventListener("paste", () => setTimeout(() => { if(/^https?:\/\//.test($("fUrl").value.trim()) && !$("fName").value) $("fetchBtn").click(); }, 50));
-$("addForm").addEventListener("submit", e => {
+$("fetchBtn").addEventListener("click", () => { fetchedFor = ""; $("fName").value = ""; $("fPrice").value = ""; $("fImg").value = ""; autoFill(); });
+$("fUrl").addEventListener("paste", () => setTimeout(autoFill, 50));
+$("fUrl").addEventListener("change", autoFill);
+["fName","fPrice","fImg"].forEach(id => $(id).addEventListener("input", showPrev));
+
+$("addForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const url = $("fUrl").value.trim(), name = cleanName($("fName").value);
-  if(!url || !name) return;
-  const price = parseFloat($("fPrice").value);
+  const url = $("fUrl").value.trim();
+  if(!url) return;
+  const btn = $("addBtn"); btn.disabled = true; btn.textContent = "Getting details…";
+  try{
+    if(!pending || fetchedFor !== url) autoFill();
+    if(pending) await pending;
+  } finally { btn.disabled = false; btn.textContent = "Add to list"; }
+  const name = cleanName($("fName").value);
+  if(!name){ $("manual").open = true; $("fName").focus(); toast("Couldn't read the product name — please type it"); return; }
   let category = $("fCat").value || "Misc";
   if(category === "__new__"){
     const n = cleanName($("fNewCat").value);
@@ -596,7 +665,7 @@ $("addForm").addEventListener("submit", e => {
     if(!exist) store.addCategory(n);
   }
   const item = {name, url, category, addedBy:(PEOPLE.find(p => p.id===me)||{}).name || "", addedAt:Date.now(), store:hostOf(url).includes("amazon") ? "Amazon.in" : hostOf(url)};
-  if(price>0) item.price = price;
+  const price = parseFloat($("fPrice").value); if(price>0) item.price = price;
   const img = $("fImg").value.trim(); if(img) item.image = img;
   store.addItem(item);
   $("addDlg").close(); toast("Added ✅");

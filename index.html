@@ -621,7 +621,9 @@ function autoFill(){
   $("prevImg").style.visibility = "hidden";
   pending = lookup(url).then(r => {
     if($("fUrl").value.trim() !== url) return;           // link changed or form was cleared meanwhile
-    $("fName").value = r.name; $("fPrice").value = r.price || ""; $("fImg").value = r.image;
+    if(!$("fName").value.trim()) $("fName").value = r.name;          // never overwrite what someone typed
+    if(!$("fPrice").value) $("fPrice").value = r.price || "";
+    if(!$("fImg").value.trim()) $("fImg").value = r.image;
     showPrev();
     const miss = [!r.name && "name", !r.price && "price", !r.image && "photo"].filter(Boolean);
     $("prevMsg").textContent = miss.length ? "Couldn't get the " + miss.join(", ") + " — you can type it below." : "Details picked up from the link ✓";
@@ -658,8 +660,8 @@ $("addForm").addEventListener("submit", async e => {
   if(!url) return;
   const btn = $("addBtn"); btn.disabled = true; btn.textContent = "Getting details…";
   try{
-    if(!pending || fetchedFor !== url) autoFill();
-    if(pending) await pending;
+    const haveAll = $("fName").value.trim() && $("fPrice").value && $("fImg").value.trim();
+    if(!haveAll){ if(!pending || fetchedFor !== url) autoFill(); if(pending) await pending; }
   } finally { btn.disabled = false; btn.textContent = "Add to list"; }
   const name = cleanName($("fName").value);
   if(!name){ $("manual").open = true; $("fName").focus(); toast("Couldn't read the product name — please type it"); return; }

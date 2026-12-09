@@ -1,6 +1,6 @@
-// Paste your Firebase Realtime Database URL below to turn on LIVE sync between phones.
-// Example: "https://my-house-list-default-rtdb.asia-southeast1.firebasedatabase.app"
-// Leave it empty and the page still works, but votes only save on that one device.
+// Shared live database (Firebase Realtime Database). Every phone reads/writes here, so
+// votes, finalise/remove, new items and categories show up for everyone within a second or two.
+// Leave databaseURL empty to fall back to "this device only" mode.
 window.FIREBASE_CONFIG = {
-  databaseURL: ""
+  databaseURL: "https://household-shopping-list-b09ab-default-rtdb.asia-southeast1.firebasedatabase.app"
 };

@@ -21,14 +21,17 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Remove files that should not be published
-        run: rm -rf .git .github set-password.py database.rules.json README.md
+      # This repo uses SHA-256 git objects, which actions/checkout cannot read,
+      # so download the branch as an archive instead.
+      - name: Download site files
+        run: |
+          mkdir site
+          curl -fsSL "https://github.com/${{ github.repository }}/archive/refs/heads/main.tar.gz" | tar xz --strip-components=1 -C site
+          rm -rf site/.github site/set-password.py site/database.rules.json site/README.md
+          ls -la site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

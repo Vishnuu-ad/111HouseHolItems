@@ -105,6 +105,11 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .act .rem{color:#475569}
 .act .restore{grid-column:1/-1;border-color:#c7d2fe;color:var(--accent);background:#eef2ff}
 .ribbon.f{background:#f59e0b;color:#fff}.ribbon.r{background:#475569;color:#fff}
+.notes{display:flex;flex-direction:column;gap:6px}
+.note{background:#fffbeb;border-left:4px solid #f59e0b;border-radius:8px;padding:7px 10px;font-size:13px;line-height:1.4;white-space:pre-wrap;word-break:break-word}
+.note b{font-size:12px}.note small{color:var(--muted);margin-left:4px}
+.notebtn{border:1.5px dashed #fbbf24;background:#fff;color:#b45309;border-radius:12px;padding:9px;font-size:13.5px;font-weight:700}
+.dlg textarea{border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;font-size:15px;font-family:inherit;resize:vertical;background:#fff}
 .empty{text-align:center;color:var(--muted);padding:60px 20px;font-size:15px}
 
 /* ---------- fab / dialogs ---------- */
@@ -216,6 +221,7 @@ body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.
     </div>
     <label>Category <select id="fCat" required></select></label>
     <label id="newCatWrap" hidden>New category name <input id="fNewCat" type="text" maxlength="30" placeholder="e.g. Kitchen, Decor, Electronics"></label>
+    <label>Note (optional) <textarea id="fNote" maxlength="400" rows="2" placeholder="Why this one? Size, colour, anything to remember…"></textarea></label>
     <details id="manual">
       <summary>✏️ Fix name, price or photo by hand</summary>
       <div class="dlg" style="padding:10px 0 0">
@@ -227,6 +233,18 @@ body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.
     </details>
     <button class="btn" id="addBtn" type="submit">Add to list</button>
     <button class="btn ghost" type="button" id="addCancel">Cancel</button>
+  </form>
+</dialog>
+
+<!-- note editor -->
+<dialog id="noteDlg">
+  <form class="dlg" id="noteForm" method="dialog" autocomplete="off">
+    <h2>📝 Your note</h2>
+    <p class="by" id="noteFor"></p>
+    <textarea id="noteText" maxlength="400" rows="5" placeholder="e.g. Looks nice but check the size · Too pricey · Matches the curtains…"></textarea>
+    <button class="btn" type="submit">Save note</button>
+    <button class="btn sec" type="button" id="noteDel">Delete my note</button>
+    <button class="btn ghost" type="button" id="noteCancel">Cancel</button>
   </form>
 </dialog>
 
@@ -281,6 +299,7 @@ function localStore(){
     deleteItem(id){ delete s.items[id]; delete s.votes[id]; delete s.meta[id]; save(); },
     setCategory(id,c){ (s.meta[id] ||= {}).category = c; save(); },
     setPrice(id,n){ (s.meta[id] ||= {}).price = n; save(); },
+    setNote(id,p,text){ const m = (s.meta[id] ||= {}); m.notes ||= {}; if(text) m.notes[p] = {text, t:Date.now()}; else delete m.notes[p]; save(); },
     setStatus(id,status,by){ const m = (s.meta[id] ||= {}); if(status==="active"){ delete m.status; delete m.statusBy; delete m.statusAt; } else { m.status = status; m.statusBy = by; m.statusAt = Date.now(); } save(); },
     addCategory(c){ s.cats["c"+Date.now().toString(36)] = c; save(); }
   };
@@ -303,6 +322,7 @@ function firebaseStore(cfg){
     deleteItem(id){ db.ref().update({[`items/${id}`]:null, [`votes/${id}`]:null, [`meta/${id}`]:null}); },
     setCategory(id,c){ db.ref(`meta/${id}/category`).set(c); },
     setPrice(id,n){ db.ref(`meta/${id}/price`).set(n); },
+    setNote(id,p,text){ const r = db.ref(`meta/${id}/notes/${p}`); if(text) r.set({text, t:firebase.database.ServerValue.TIMESTAMP}); else r.remove(); },
     setStatus(id,status,by){ db.ref(`meta/${id}`).update(status==="active" ? {status:null, statusBy:null, statusAt:null} : {status, statusBy:by, statusAt:firebase.database.ServerValue.TIMESTAMP}); },
     addCategory(c){ db.ref("categories").push(c); }
   };
@@ -337,6 +357,7 @@ function allItems(){
     it.category = ov || it.category || "Misc";
     const m = state.meta[it.id] || {};
     if(m.price > 0) it.price = m.price;
+    it.notes = m.notes || {};
     it.status = m.status === "finalised" || m.status === "removed" ? m.status : "active";
     it.statusBy = m.statusBy || ""; it.statusAt = m.statusAt || 0;
     it.votes = state.votes[it.id] || {};
@@ -380,9 +401,11 @@ function render(){
 
   const events = [];
   items.forEach(i => Object.entries(i.votes).forEach(([p,v]) => v.t && events.push({p, v:v.v, t:v.t, name:i.name})));
+  items.forEach(i => Object.entries(i.notes).forEach(([p,n]) => n.t && n.text && events.push({p, note:n.text, t:n.t, name:i.name})));
   events.sort((a,b) => b.t-a.t);
   $("feed").innerHTML = events.slice(0,3).map(e => {
     const P = PEOPLE.find(x => x.id===e.p); if(!P) return "";
+    if(e.note) return `<div>${P.emoji} <b>${P.name}</b> noted “${esc(e.note.slice(0,40))}” on “${esc(cleanName(e.name).slice(0,24))}…” · ${ago(e.t)}</div>`;
     return `<div>${P.emoji} <b>${P.name}</b> said <b>${e.v==="yes"?"✅ Yes":"❌ No"}</b> to “${esc(cleanName(e.name).slice(0,38))}…” · ${ago(e.t)}</div>`;
   }).join("") || `<div style="opacity:.7">No answers yet — pick who you are above and start tapping Yes / No 👇</div>`;
 
@@ -410,7 +433,7 @@ function render(){
     if(filters.amma==="pending" && a) return false;
     if(filters.amma==="yes" && a!=="yes") return false;
     if(filters.amma==="no" && a!=="no") return false;
-    if(q && !(i.name+" "+i.category).toLowerCase().includes(q)) return false;
+    if(q && !(i.name+" "+i.category+" "+Object.values(i.notes).map(n => n.text).join(" ")).toLowerCase().includes(q)) return false;
     return true;
   });
   const S = {
@@ -456,7 +479,7 @@ function makeCard(it){
 }
 
 function updateCard(el, it, cats){
-  const sig = JSON.stringify([it.votes, it.category, it.name, it.price, it.url, me, cats.length, it.addedBy, it.status, it.statusBy, it.statusAt]);
+  const sig = JSON.stringify([it.votes, it.category, it.name, it.price, it.url, me, cats.length, it.addedBy, it.status, it.statusBy, it.statusAt, it.notes]);
   const old = prevSig.get(it.id);
   if(old === sig) return;
   prevSig.set(it.id, sig);
@@ -497,6 +520,7 @@ function updateCard(el, it, cats){
     ${it.addedBy ? `<p class="by">➕ Added by ${esc(it.addedBy)}${it.addedAt?" · "+ago(it.addedAt):""}</p>` : ""}
     <div class="price ${it.price?"":"none"}">${it.price ? inr(it.price) : "Price not added"} <button class="pedit" data-price="${esc(it.id)}" title="Change price">✏️</button></div>
     <div class="votes">${pills}</div>
+    ${notesBlock(it)}
     ${st==="active" ? `<div class="yn">
       <button class="y ${mine==="yes"?"sel":""}" data-vote="yes" data-id="${esc(it.id)}">👍 Yes</button>
       <button class="n ${mine==="no"?"sel":""}" data-vote="no" data-id="${esc(it.id)}">👎 No</button>
@@ -510,6 +534,12 @@ function updateCard(el, it, cats){
       <select data-cat-set="${esc(it.id)}" aria-label="Category">${cats.map(c => `<option ${c===it.category?"selected":""}>${esc(c)}</option>`).join("")}</select>
       ${(!it._static && st==="removed") ? `<button class="del" data-del="${esc(it.id)}">Delete forever</button>` : "<span></span>"}
     </div>`;
+}
+function notesBlock(it){
+  const rows = PEOPLE.filter(p => it.notes[p.id]?.text).map(p =>
+    `<div class="note"><b>${p.emoji} ${p.name}:</b> ${esc(it.notes[p.id].text)}<small>${ago(it.notes[p.id].t)}</small></div>`).join("");
+  const mine = me && it.notes[me]?.text;
+  return `<div class="notes">${rows}<button class="notebtn" data-note="${esc(it.id)}">${mine ? "✏️ Edit my note" : "📝 Add a note"}</button></div>`;
 }
 function hostOf(u){ try{ return new URL(u).hostname.replace(/^www\./,""); }catch{ return "store"; } }
 
@@ -527,6 +557,23 @@ function askWho(then){
   $("idDlg")._then = then || null;
   $("idDlg").showModal();
 }
+function openNote(id){
+  if(!me){ askWho(() => openNote(id)); return; }
+  const it = allItems().find(i => i.id===id); if(!it) return;
+  $("noteDlg")._id = id;
+  $("noteFor").textContent = cleanName(it.name).slice(0,80);
+  $("noteText").value = it.notes[me]?.text || "";
+  $("noteDel").hidden = !it.notes[me]?.text;
+  $("noteDlg").showModal(); $("noteText").focus();
+}
+$("noteCancel").addEventListener("click", () => $("noteDlg").close());
+$("noteDel").addEventListener("click", () => { store.setNote($("noteDlg")._id, me, ""); $("noteDlg").close(); toast("Note deleted"); });
+$("noteForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const text = $("noteText").value.trim();
+  store.setNote($("noteDlg")._id, me, text);
+  $("noteDlg").close(); toast(text ? "📝 Note saved" : "Note deleted");
+});
 function setStatus(id, status){
   if(!me){ askWho(() => setStatus(id, status)); return; }
   const by = (PEOPLE.find(p => p.id===me)||{}).name || "";
@@ -543,9 +590,10 @@ function vote(id, v){
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-price],[data-status],[data-view],[data-vote],[data-who],[data-cat],[data-amma],[data-newcat],[data-pick],[data-del]");
+  const t = e.target.closest("[data-note],[data-price],[data-status],[data-view],[data-vote],[data-who],[data-cat],[data-amma],[data-newcat],[data-pick],[data-del]");
   if(!t) return;
-  if(t.dataset.price){
+  if(t.dataset.note) openNote(t.dataset.note);
+  else if(t.dataset.price){
     const id = t.dataset.price, cur = allItems().find(i => i.id===id)?.price || "";
     const v = parsePrice(prompt("Price in ₹ (it changes on Amazon sometimes):", cur));
     if(v > 0){ store.setPrice(id, v); toast("Price updated"); }
@@ -638,7 +686,7 @@ function autoFill(){
 }
 function clearAdd(){
   $("addForm").reset();
-  ["fUrl","fName","fPrice","fImg","fNewCat"].forEach(id => $(id).value = "");
+  ["fUrl","fName","fPrice","fImg","fNewCat","fNote"].forEach(id => $(id).value = "");
   pending = null; fetchedFor = "";
   $("prev").hidden = true; $("prevName").textContent = ""; $("prevPrice").textContent = ""; $("prevMsg").textContent = "";
   $("prevImg").removeAttribute("src"); $("prevImg").style.visibility = "hidden";
@@ -676,7 +724,9 @@ $("addForm").addEventListener("submit", async e => {
   const item = {name, url, category, addedBy:(PEOPLE.find(p => p.id===me)||{}).name || "", addedAt:Date.now(), store:hostOf(url).includes("amazon") ? "Amazon.in" : hostOf(url)};
   const price = parseFloat($("fPrice").value); if(price>0) item.price = price;
   const img = $("fImg").value.trim(); if(img) item.image = img;
-  store.addItem(item);
+  const newId = store.addItem(item);
+  const note = $("fNote").value.trim();
+  if(note && me) store.setNote(newId, me, note);
   $("addDlg").close(); toast("Added ✅");
 });
 

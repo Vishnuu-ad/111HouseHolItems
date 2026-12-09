@@ -111,10 +111,29 @@ dialog::backdrop{background:rgba(15,23,42,.55)}
 .toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%) translateY(20px);background:#0f172a;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .banner{background:#fef3c7;color:#92400e;border-bottom:1px solid #fcd34d;padding:10px 16px;font-size:13px;text-align:center;font-weight:600}
+/* ---------- password gate ---------- */
+body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.locked .banner{display:none}
+#gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0f172a,#312e81);z-index:100;padding:20px}
+#gate[hidden]{display:none}
+.gatebox{background:#fff;border-radius:24px;padding:28px 24px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px;text-align:center}
+.gatebox .lock{font-size:44px}.gatebox h2{margin:0}.gatebox p{margin:0;color:var(--muted);font-size:14px}
+.gatebox input{border:2px solid var(--line);border-radius:14px;padding:14px;font-size:17px;text-align:center}
+.gerr{color:var(--no);font-size:13.5px;font-weight:600;min-height:18px}
 @media(max-width:520px){.grid{grid-template-columns:1fr}.prog{gap:6px}.pc{padding:8px 7px}}
 </style>
 </head>
 <body>
+
+<div id="gate" hidden>
+  <form id="gateForm" class="gatebox">
+    <div class="lock">🔒</div>
+    <h2>Home Shopping List</h2>
+    <p>Enter the family password</p>
+    <input id="gatePw" type="password" autocomplete="current-password" placeholder="Password" required>
+    <button class="btn" id="gateBtn" type="submit">Unlock</button>
+    <div class="gerr" id="gateErr"></div>
+  </form>
+</div>
 
 <header>
   <div class="wrap">
@@ -186,8 +205,9 @@ dialog::backdrop{background:rgba(15,23,42,.55)}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="firebase-config.js"></script>
+<script src="auth.js"></script>
 <script>
-(() => {
+function startApp(){
 "use strict";
 
 /* ====================== constants ====================== */
@@ -532,6 +552,33 @@ fetch("items.json?v=" + Date.now()).then(r => r.json()).then(arr => {
 render();
 if(!me) setTimeout(() => askWho(), 350);
 setInterval(render, 30000);   // refresh "x min ago"
+}
+
+/* ====================== password gate ====================== */
+(() => {
+  const A = window.HH_AUTH, g = id => document.getElementById(id);
+  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,"0")).join("");
+  const unhex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x,16)));
+  async function derive(pw){
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+    return hex(await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt:unhex(A.salt), iterations:A.iter}, key, 256));
+  }
+  let started = false;
+  function open(){ if(started) return; started = true; document.body.classList.remove("locked"); g("gate").hidden = true; startApp(); }
+  document.body.classList.add("locked");
+  if(!A || !crypto.subtle){ g("gateErr").textContent = "Login needs a secure (https) page."; return; }
+  let saved = null; try{ saved = localStorage.getItem("hh_auth"); }catch{}
+  if(saved && saved === A.hash){ open(); return; }
+  g("gate").hidden = false;
+  g("gateForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = g("gateBtn"); btn.disabled = true; g("gateErr").textContent = "";
+    const h = await derive(g("gatePw").value);
+    if(h === A.hash){ try{ localStorage.setItem("hh_auth", h); }catch{} open(); }
+    else { g("gateErr").textContent = "Wrong password, try again"; g("gatePw").value = ""; g("gatePw").focus(); }
+    btn.disabled = false;
+  });
+  setTimeout(() => g("gatePw").focus(), 100);
 })();
 </script>
 </body>

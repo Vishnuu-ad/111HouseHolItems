@@ -212,8 +212,8 @@ function startApp(){
 
 /* ====================== constants ====================== */
 const PEOPLE = [
-  {id:"admin", name:"Admin", emoji:"🧑‍💻", color:"#818cf8"},
-  {id:"bro",   name:"Bro",   emoji:"😎",  color:"#2dd4bf"},
+  {id:"admin", name:"Vishnuu", emoji:"🧑‍💻", color:"#818cf8"},
+  {id:"bro",   name:"Gautam", emoji:"😎",  color:"#2dd4bf"},
   {id:"amma",  name:"Amma",  emoji:"👩",  color:"#f472b6"},
   {id:"appa",  name:"Appa",  emoji:"👨",  color:"#fbbf24"}
 ];
@@ -287,8 +287,9 @@ let firstData = true;
 const prevSig = new Map();
 
 try { me = localStorage.getItem("hh_me"); } catch {}
-const qWho = new URLSearchParams(location.search).get("who");
-if(qWho && PEOPLE.some(p => p.id===qWho.toLowerCase())){ me = qWho.toLowerCase(); try{ localStorage.setItem("hh_me", me); }catch{} }
+const ALIAS = {vishnuu:"admin", gautam:"bro"};
+let qWho = (new URLSearchParams(location.search).get("who")||"").toLowerCase(); qWho = ALIAS[qWho] || qWho;
+if(qWho && PEOPLE.some(p => p.id===qWho)){ me = qWho; try{ localStorage.setItem("hh_me", me); }catch{} }
 if(me && !PEOPLE.some(p => p.id===me)) me = null;
 
 /* ====================== derived data ====================== */

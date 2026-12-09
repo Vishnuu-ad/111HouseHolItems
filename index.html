@@ -639,31 +639,43 @@ let pending = null;      // promise of the running auto-fetch
 let fetchedFor = "";     // url the form fields were last auto-filled for
 const parsePrice = t => { const n = parseFloat(String(t||"").replace(/[^0-9.]/g,"")); return n>0 ? n : 0; };
 
-async function lookup(url){
-  // 1) our own lookup service (Claude Sonnet 5.5 behind a server; the key never reaches this page)
-  const api = window.LOOKUP_API;
-  if(api){
-    try{
-      const r = await fetch(api, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({url})});
-      if(r.ok){
-        const j = await r.json();
-        if(j && (j.name || j.price || j.image)) return {name:cleanName(j.name||""), price:parsePrice(j.price), image:j.image||""};
-      }
-    }catch{}
-  }
-  // 2) fallback: free public preview service
-  const sel = "#corePriceDisplay_desktop_feature_div .a-offscreen, #corePrice_feature_div .a-offscreen, .a-price .a-offscreen";
-  const q = "https://api.microlink.io/?url=" + encodeURIComponent(url)
-    + "&data.price.selector=" + encodeURIComponent(sel) + "&data.price.type=text"
-    + "&data.name.selector=" + encodeURIComponent("#productTitle") + "&data.name.type=text";
-  const j = await (await fetch(q)).json();
+/* ---- link lookup (free public service; price read from several places, cached per link) ---- */
+const LK_KEY = "hh_lookup_v1";
+const lkNorm = u => { try{ const x = new URL(u); return x.origin + x.pathname.replace(/\/ref=.*$/, ""); }catch{ return u; } };
+const lkLoad = () => { try{ return JSON.parse(localStorage.getItem(LK_KEY) || "{}"); }catch{ return {}; } };
+const lkSave = (k, v) => { try{ const m = lkLoad(); const keys = Object.keys(m); if(keys.length > 60) delete m[keys[0]]; m[k] = v; localStorage.setItem(LK_KEY, JSON.stringify(m)); }catch{} };
+const lkDel = k => { try{ const m = lkLoad(); delete m[k]; localStorage.setItem(LK_KEY, JSON.stringify(m)); }catch{} };
+// Amazon changes its page layout; ask for the price in several places and use the first real number.
+const PRICE_SELECTORS = {
+  p1:"#corePriceDisplay_desktop_feature_div .a-price.priceToPay .a-offscreen",
+  p2:"#corePrice_feature_div .a-price .a-offscreen",
+  p3:".a-price .a-offscreen",
+  p4:"#priceblock_ourprice, #priceblock_dealprice",
+  p5:".a-price-whole",
+  name:"#productTitle"
+};
+async function microlink(url, fast){
+  const q = "https://api.microlink.io/?url=" + encodeURIComponent(url) + (fast ? "&prerender=false" : "")
+    + Object.entries(PRICE_SELECTORS).map(([k,v]) => `&data.${k}.selector=${encodeURIComponent(v)}&data.${k}.type=text`).join("");
+  const res = await fetch(q);
+  if(res.status === 429) throw new Error("limit");
+  const j = await res.json();
   if(j.status !== "success") throw new Error("fail");
   const d = j.data || {};
-  return {
-    name: cleanName(d.name || d.title || "").replace(/\s*:\s*Amazon\.in.*$/i, ""),
-    price: parsePrice(d.price),
-    image: d.image?.url || ""
-  };
+  let price = 0;
+  for(const k of ["p1","p2","p3","p4","p5"]){ const v = parsePrice(String(d[k] || "").replace(/<[^>]*>/g, "")); if(v){ price = v; break; } }
+  return { name: cleanName(d.name || d.title || "").replace(/\s*:\s*Amazon\.in.*$/i, ""), price, image: d.image?.url || "" };
+}
+async function lookup(url){
+  const key = lkNorm(url), hit = lkLoad()[key];
+  if(hit && hit.name && hit.price) return hit;               // already looked up on this phone: no new request
+  let r = await microlink(url, true);                         // fast pass (static page)
+  if(!r.price || !r.name){                                    // second look with a full page render, once
+    try{ const r2 = await microlink(url, false); r = {name:r.name || r2.name, price:r.price || r2.price, image:r.image || r2.image}; }
+    catch(e){ if(e.message === "limit" && !r.name) throw e; }
+  }
+  if(r.name && r.price) lkSave(key, r);
+  return r;
 }
 function showPrev(){
   const name = $("fName").value, price = parseFloat($("fPrice").value), img = $("fImg").value;
@@ -688,10 +700,11 @@ function autoFill(){
     const miss = [!r.name && "name", !r.price && "price", !r.image && "photo"].filter(Boolean);
     $("prevMsg").textContent = miss.length ? "Couldn't get the " + miss.join(", ") + " — you can type it below." : "Details picked up from the link ✓";
     if(miss.length) $("manual").open = true;
-  }).catch(() => {
+  }).catch(err => {
     if($("fUrl").value.trim() !== url) return;
-    $("prevName").textContent = "Couldn't read details from this link";
-    $("prevMsg").textContent = "Still fine to add it — fill name/price below (or try again).";
+    const limit = err && err.message === "limit";
+    $("prevName").textContent = limit ? "Free lookup limit reached for now" : "Couldn't read details from this link";
+    $("prevMsg").textContent = limit ? "Type the name and price below, or try again later today." : "Still fine to add it — fill name/price below (or try again).";
     $("manual").open = true; fetchedFor = "";
   });
   return pending;
@@ -709,7 +722,7 @@ function openAdd(){ clearAdd(); $("addDlg").showModal(); $("fUrl").focus(); }
 $("addDlg").addEventListener("close", clearAdd);
 $("fab").addEventListener("click", () => { if(!me) askWho(openAdd); else openAdd(); });
 $("addCancel").addEventListener("click", () => $("addDlg").close());
-$("fetchBtn").addEventListener("click", () => { fetchedFor = ""; $("fName").value = ""; $("fPrice").value = ""; $("fImg").value = ""; autoFill(); });
+$("fetchBtn").addEventListener("click", () => { lkDel(lkNorm($("fUrl").value.trim())); fetchedFor = ""; $("fName").value = ""; $("fPrice").value = ""; $("fImg").value = ""; autoFill(); });
 $("fUrl").addEventListener("paste", () => setTimeout(autoFill, 50));
 $("fUrl").addEventListener("change", autoFill);
 ["fName","fPrice","fImg"].forEach(id => $(id).addEventListener("input", showPrev));

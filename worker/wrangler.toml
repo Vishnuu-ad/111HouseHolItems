@@ -17,7 +17,7 @@ MAX_PER_IP_PER_MINUTE = "6"
 # then paste the printed id below.
 [[kv_namespaces]]
 binding = "LIMITS"
-id = "PASTE_KV_NAMESPACE_ID_HERE"
+id = "00ffc7b11f8f4c479d897e45bd334d87"
 
 # NOTE: the Anthropic key is NOT here. It is stored as an encrypted secret:
 #   npx wrangler secret put ANTHROPIC_API_KEY

@@ -7,4 +7,4 @@ window.FIREBASE_CONFIG = {
 
 // Address of the link-lookup service (see worker/README.md). Safe to be public: it holds no secrets.
 // Leave empty to use only the free fallback lookup.
-window.LOOKUP_API = "";
+window.LOOKUP_API = "https://household-link-lookup.vishnuu-ad.workers.dev";

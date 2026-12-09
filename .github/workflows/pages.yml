@@ -22,6 +22,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Remove files that should not be published
         run: rm -rf .git .github set-password.py database.rules.json README.md
       - uses: actions/configure-pages@v5

@@ -92,6 +92,18 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .foot{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
 .foot select{border:1px solid var(--line);background:#fff;border-radius:9px;padding:5px 6px;font-size:12.5px;max-width:150px}
 .foot .del{border:none;background:none;color:#b91c1c;font-size:12px;padding:6px}
+.views .pill{font-size:14.5px;padding:9px 16px}
+.views .pill.on{background:var(--accent);border-color:var(--accent)}
+.card.fin{border-color:#f59e0b}
+.card.rem{opacity:.6;filter:grayscale(.6)}
+.stat{display:flex;align-items:center;gap:8px;border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700}
+.stat.fin{background:#fef3c7;color:#92400e}.stat.rem{background:#f1f5f9;color:#475569}
+.act{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.act button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 6px;font-size:13.5px;font-weight:700}
+.act .fin{border-color:#f59e0b;color:#b45309;background:#fffbeb}
+.act .rem{color:#475569}
+.act .restore{grid-column:1/-1;border-color:#c7d2fe;color:var(--accent);background:#eef2ff}
+.ribbon.f{background:#f59e0b;color:#fff}.ribbon.r{background:#475569;color:#fff}
 .empty{text-align:center;color:var(--muted);padding:60px 20px;font-size:15px}
 
 /* ---------- fab / dialogs ---------- */
@@ -153,6 +165,7 @@ body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.
 
 <div class="controls">
   <div class="wrap">
+    <div class="row views" id="viewRow"></div>
     <div class="row" id="catRow"></div>
     <div class="row" id="ammaRow"></div>
     <div class="row">
@@ -170,7 +183,7 @@ body.locked header,body.locked .controls,body.locked main,body.locked .fab,body.
 <main>
   <p class="count" id="count"></p>
   <div class="grid" id="grid"></div>
-  <div class="empty" id="empty" hidden>Nothing matches these filters 🎉</div>
+  <div class="empty" id="empty" hidden>Nothing here ✨</div>
 </main>
 
 <button class="fab" id="fab">＋ Add item</button>
@@ -253,6 +266,7 @@ function localStore(){
     addItem(item){ const id = "i"+Date.now().toString(36); s.items[id] = item; save(); return id; },
     deleteItem(id){ delete s.items[id]; delete s.votes[id]; delete s.meta[id]; save(); },
     setCategory(id,c){ (s.meta[id] ||= {}).category = c; save(); },
+    setStatus(id,status,by){ const m = (s.meta[id] ||= {}); if(status==="active"){ delete m.status; delete m.statusBy; delete m.statusAt; } else { m.status = status; m.statusBy = by; m.statusAt = Date.now(); } save(); },
     addCategory(c){ s.cats["c"+Date.now().toString(36)] = c; save(); }
   };
 }
@@ -273,6 +287,7 @@ function firebaseStore(cfg){
     addItem(item){ const r = db.ref("items").push(); r.set(item); return r.key; },
     deleteItem(id){ db.ref().update({[`items/${id}`]:null, [`votes/${id}`]:null, [`meta/${id}`]:null}); },
     setCategory(id,c){ db.ref(`meta/${id}/category`).set(c); },
+    setStatus(id,status,by){ db.ref(`meta/${id}`).update(status==="active" ? {status:null, statusBy:null, statusAt:null} : {status, statusBy:by, statusAt:firebase.database.ServerValue.TIMESTAMP}); },
     addCategory(c){ db.ref("categories").push(c); }
   };
 }
@@ -285,7 +300,7 @@ const store = useFirebase ? firebaseStore(cfg) : localStore();
 let staticItems = {};
 let state = EMPTY();
 let me = null;
-let filters = {cat:"All", amma:"all", q:"", sort:"new"};
+let filters = {view:"active", cat:"All", amma:"all", q:"", sort:"new"};
 let firstData = true;
 const prevSig = new Map();
 
@@ -304,6 +319,9 @@ function allItems(){
   for(const it of out){
     const ov = state.meta[it.id]?.category;
     it.category = ov || it.category || "Misc";
+    const m = state.meta[it.id] || {};
+    it.status = m.status === "finalised" || m.status === "removed" ? m.status : "active";
+    it.statusBy = m.statusBy || ""; it.statusAt = m.statusAt || 0;
     it.votes = state.votes[it.id] || {};
     it.lastT = Math.max(0, ...Object.values(it.votes).map(v => v.t||0));
   }
@@ -325,18 +343,23 @@ function render(){
   const cats = categories(items);
 
   // --- progress header ---
-  const total = items.length;
+  const act = items.filter(i => i.status==="active");
+  const fin = items.filter(i => i.status==="finalised");
+  const rem = items.filter(i => i.status==="removed");
+  const total = act.length;
   $("prog").innerHTML = PEOPLE.map(p => {
-    const answered = items.filter(i => vOf(i,p.id)).length;
-    const yes = items.filter(i => vOf(i,p.id)==="yes").length;
+    const answered = act.filter(i => vOf(i,p.id)).length;
+    const yes = act.filter(i => vOf(i,p.id)==="yes").length;
     const pct = total ? Math.round(answered/total*100) : 0;
     return `<div class="pc"><b>${p.emoji} ${p.name}${me===p.id?" (you)":""}</b><span>${answered}/${total} answered · ${yes} ✓</span><div class="bar" style="--c:${p.color}"><i style="width:${pct}%"></i></div></div>`;
   }).join("");
 
-  const ammaYes = items.filter(i => vOf(i,"amma")==="yes");
+  const ammaYes = act.filter(i => vOf(i,"amma")==="yes");
   const sum = ammaYes.reduce((a,i) => a + (Number(i.price)||0), 0);
-  const waiting = items.filter(i => !vOf(i,"amma")).length;
-  $("approved").innerHTML = `👩 <b>Amma approved ${ammaYes.length} item${ammaYes.length===1?"":"s"}</b>${sum?` · ${inr(sum)} total`:""} · ⏳ ${waiting} still waiting on her`;
+  const waiting = act.filter(i => !vOf(i,"amma")).length;
+  const finSum = fin.reduce((a,i) => a + (Number(i.price)||0), 0);
+  $("approved").innerHTML = `👩 <b>Amma approved ${ammaYes.length} item${ammaYes.length===1?"":"s"}</b>${sum?` · ${inr(sum)} total`:""} · ⏳ ${waiting} still waiting on her`
+    + `<br>✅ <b>Finalised: ${fin.length} item${fin.length===1?"":"s"}</b>${finSum?` · ${inr(finSum)}`:""}`;
 
   const events = [];
   items.forEach(i => Object.entries(i.votes).forEach(([p,v]) => v.t && events.push({p, v:v.v, t:v.t, name:i.name})));
@@ -350,7 +373,10 @@ function render(){
   $("who").innerHTML = `<small>I am:</small>` + PEOPLE.map(p => `<button class="chip-p ${me===p.id?"sel":""}" data-who="${p.id}">${p.emoji} ${p.name}</button>`).join("");
 
   // --- category pills ---
-  const cnt = c => c==="All" ? items.length : items.filter(i => i.category===c).length;
+  const vi = items.filter(i => i.status===filters.view);
+  const views = [["active","🛒 To decide",act.length],["finalised","✅ Finalised",fin.length],["removed","🗑 Removed",rem.length]];
+  $("viewRow").innerHTML = views.map(([k,l,n]) => `<button class="pill ${filters.view===k?"on":""}" data-view="${k}">${l}<span class="n">${n}</span></button>`).join("");
+  const cnt = c => c==="All" ? vi.length : vi.filter(i => i.category===c).length;
   $("catRow").innerHTML = ["All",...cats].map(c => `<button class="pill ${filters.cat===c?"on":""}" data-cat="${esc(c)}">${esc(c)}<span class="n">${cnt(c)}</span></button>`).join("")
     + `<button class="pill" data-newcat="1">＋ Category</button>`;
 
@@ -361,6 +387,7 @@ function render(){
   // --- filter + sort ---
   const q = filters.q.trim().toLowerCase();
   let list = items.filter(i => {
+    if(i.status!==filters.view) return false;
     if(filters.cat!=="All" && i.category!==filters.cat) return false;
     const a = vOf(i,"amma");
     if(filters.amma==="pending" && a) return false;
@@ -377,7 +404,7 @@ function render(){
   }[filters.sort];
   list.sort(S);
 
-  $("count").textContent = `Showing ${list.length} of ${total} item${total===1?"":"s"}`;
+  $("count").textContent = `Showing ${list.length} of ${vi.length} item${vi.length===1?"":"s"}`;
   $("empty").hidden = list.length>0;
 
   // --- keyed card update ---
@@ -412,7 +439,7 @@ function makeCard(it){
 }
 
 function updateCard(el, it, cats){
-  const sig = JSON.stringify([it.votes, it.category, it.name, it.price, it.url, me, cats.length, it.addedBy]);
+  const sig = JSON.stringify([it.votes, it.category, it.name, it.price, it.url, me, cats.length, it.addedBy, it.status, it.statusBy, it.statusAt]);
   const old = prevSig.get(it.id);
   if(old === sig) return;
   prevSig.set(it.id, sig);
@@ -423,13 +450,18 @@ function updateCard(el, it, cats){
     if(changed){ el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); setTimeout(()=>el.classList.remove("flash"),1500); }
   }
   const a = vOf(it,"amma");
-  el.classList.toggle("ay", a==="yes");
-  el.classList.toggle("an", a==="no");
+  const st = it.status;
+  el.classList.toggle("ay", st==="active" && a==="yes");
+  el.classList.toggle("an", st==="active" && a==="no");
+  el.classList.toggle("fin", st==="finalised");
+  el.classList.toggle("rem", st==="removed");
   el._a.href = it.url;
   el._badge.textContent = it.category;
   const all = PEOPLE.every(p => vOf(it,p.id)==="yes");
   el._ribbon.className = "ribbon";
-  if(all){ el._ribbon.classList.add("all"); el._ribbon.textContent = "🎉 Everyone yes"; }
+  if(st==="finalised"){ el._ribbon.classList.add("f"); el._ribbon.textContent = "✅ Finalised"; }
+  else if(st==="removed"){ el._ribbon.classList.add("r"); el._ribbon.textContent = "🗑 Removed"; }
+  else if(all){ el._ribbon.classList.add("all"); el._ribbon.textContent = "🎉 Everyone yes"; }
   else if(a==="yes"){ el._ribbon.classList.add("y"); el._ribbon.textContent = "Amma ✅"; }
   else if(a==="no"){ el._ribbon.classList.add("n"); el._ribbon.textContent = "Amma ❌"; }
   else el._ribbon.textContent = "";
@@ -448,14 +480,18 @@ function updateCard(el, it, cats){
     ${it.addedBy ? `<p class="by">➕ Added by ${esc(it.addedBy)}${it.addedAt?" · "+ago(it.addedAt):""}</p>` : ""}
     <div class="price ${it.price?"":"none"}">${it.price ? inr(it.price) : "Price not added"}</div>
     <div class="votes">${pills}</div>
-    <div class="yn">
+    ${st==="active" ? `<div class="yn">
       <button class="y ${mine==="yes"?"sel":""}" data-vote="yes" data-id="${esc(it.id)}">👍 Yes</button>
       <button class="n ${mine==="no"?"sel":""}" data-vote="no" data-id="${esc(it.id)}">👎 No</button>
-    </div>
+    </div>` : `<div class="stat ${st==="finalised"?"fin":"rem"}">${st==="finalised"?"✅ Finalised":"🗑 Removed"}${it.statusBy?` by ${esc(it.statusBy)}`:""}${it.statusAt?` · ${ago(it.statusAt)}`:""}</div>`}
     <a class="link" href="${esc(it.url)}" target="_blank" rel="noopener">🔗 Open on ${esc(it.store || hostOf(it.url))} ↗</a>
+    <div class="act">
+      ${st==="active" ? `<button class="fin" data-status="finalised" data-id="${esc(it.id)}">✅ Finalise</button><button class="rem" data-status="removed" data-id="${esc(it.id)}">🗑 Remove</button>`
+        : `<button class="restore" data-status="active" data-id="${esc(it.id)}">↩ Move back to “To decide”</button>${st==="finalised" ? `<button class="rem" data-status="removed" data-id="${esc(it.id)}" style="grid-column:1/-1">🗑 Remove instead</button>` : ""}`}
+    </div>
     <div class="foot">
       <select data-cat-set="${esc(it.id)}" aria-label="Category">${cats.map(c => `<option ${c===it.category?"selected":""}>${esc(c)}</option>`).join("")}</select>
-      ${it._static ? "<span></span>" : `<button class="del" data-del="${esc(it.id)}">🗑 Remove</button>`}
+      ${(!it._static && st==="removed") ? `<button class="del" data-del="${esc(it.id)}">Delete forever</button>` : "<span></span>"}
     </div>`;
 }
 function hostOf(u){ try{ return new URL(u).hostname.replace(/^www\./,""); }catch{ return "store"; } }
@@ -474,6 +510,14 @@ function askWho(then){
   $("idDlg")._then = then || null;
   $("idDlg").showModal();
 }
+function setStatus(id, status){
+  if(!me){ askWho(() => setStatus(id, status)); return; }
+  const by = (PEOPLE.find(p => p.id===me)||{}).name || "";
+  const it = allItems().find(i => i.id===id);
+  if(status==="removed" && !confirm("Move this to Removed? You can restore it any time.")) return;
+  store.setStatus(id, status, by);
+  toast(status==="finalised" ? "✅ Moved to Finalised" : status==="removed" ? "🗑 Moved to Removed" : "↩ Moved back to the list");
+}
 function vote(id, v){
   if(!me){ askWho(() => vote(id, v)); return; }
   if(vOf(allItems().find(i => i.id===id) || {votes:{}}, me) === v){ store.clearVote(id, me); toast("Answer cleared"); }
@@ -482,9 +526,11 @@ function vote(id, v){
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-vote],[data-who],[data-cat],[data-amma],[data-newcat],[data-pick],[data-del]");
+  const t = e.target.closest("[data-status],[data-view],[data-vote],[data-who],[data-cat],[data-amma],[data-newcat],[data-pick],[data-del]");
   if(!t) return;
-  if(t.dataset.vote) vote(t.dataset.id, t.dataset.vote);
+  if(t.dataset.status) setStatus(t.dataset.id, t.dataset.status);
+  else if(t.dataset.view){ filters.view = t.dataset.view; filters.cat = "All"; render(); }
+  else if(t.dataset.vote) vote(t.dataset.id, t.dataset.vote);
   else if(t.dataset.who) setMe(t.dataset.who);
   else if(t.dataset.cat){ filters.cat = t.dataset.cat; render(); }
   else if(t.dataset.amma){ filters.amma = t.dataset.amma; render(); }
@@ -496,7 +542,7 @@ document.addEventListener("click", e => {
     const d = $("idDlg"); const then = d._then; d.close(); setMe(t.dataset.pick); if(then) then();
   }
   else if(t.dataset.del){
-    if(confirm("Remove this item (and everyone's answers) for all of you?")) store.deleteItem(t.dataset.del);
+    if(confirm("Delete this item and everyone's answers forever? This cannot be undone.")) store.deleteItem(t.dataset.del);
   }
 });
 document.addEventListener("change", e => {
